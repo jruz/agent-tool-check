@@ -1,7 +1,7 @@
 use std::io::Write as _;
 use std::process::{Command, Stdio};
 
-fn blocked_reason(agent: &str, command: &str) -> Option<String> {
+fn run_hook(agent: &str, command: &str) -> std::process::Output {
     let input = if agent == "pi" {
         serde_json::json!({"toolName": "bash", "input": {"command": command}})
     } else {
@@ -25,11 +25,14 @@ fn blocked_reason(agent: &str, command: &str) -> Option<String> {
         "{agent}: {command}: {:?}",
         output.stderr
     );
-    if output.stdout.is_empty() {
-        return None;
-    }
-    let response: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("parse response");
+    output
+}
+
+fn blocked_reason<'response>(
+    response: &'response serde_json::Value,
+    agent: &str,
+    command: &str,
+) -> &'response str {
     let reason = match agent {
         "codex" => {
             let hook = response.get("hookSpecificOutput");
@@ -51,21 +54,82 @@ fn blocked_reason(agent: &str, command: &str) -> Option<String> {
             response.get("reason").and_then(serde_json::Value::as_str)
         }
     };
-    reason.map(String::from)
+    reason.expect("denial contains a reason")
 }
 
 fn assert_allowed(agent: &str, commands: &[&str]) {
     for command in commands {
-        let reason = blocked_reason(agent, command);
-        assert_eq!(reason, None, "{agent}: {command}");
+        let output = run_hook(agent, command);
+        assert!(
+            output.stdout.is_empty(),
+            "{agent}: {command}: unexpected stdout: {}",
+            String::from_utf8_lossy(&output.stdout)
+        );
     }
 }
 
 fn assert_blocked(agent: &str, commands: &[&str], expected: &str) {
     for command in commands {
-        let reason = blocked_reason(agent, command);
-        assert_eq!(reason.as_deref(), Some(expected), "{agent}: {command}");
+        let output = run_hook(agent, command);
+        let response = serde_json::from_slice(&output.stdout).expect("parse denial response");
+        let reason = blocked_reason(&response, agent, command);
+        assert_eq!(reason, expected, "{agent}: {command}");
     }
+}
+
+pub fn blocks_sleep(agent: &str) {
+    assert_blocked(
+        agent,
+        &[
+            "sleep 1",
+            "sleep 0.25",
+            "sleep .5s",
+            "sleep 2m",
+            "sleep 1h",
+            "sleep 1d",
+            "  sleep '1.5s'; # pause\n",
+            "sleep \"1s\"",
+        ],
+        "`sleep <duration>` is blocked. Your background job will notify you when it\u{2019}s done.",
+    );
+    assert_allowed(
+        agent,
+        &[
+            "/usr/bin/sleep 1",
+            "command sleep 1",
+            "env sleep 1",
+            "sandbox sleep 1",
+            "bash -c 'sleep 1'",
+            "ssh host 'sleep 1'",
+            "docker exec container sleep 1",
+            "echo ready && sleep 1",
+            "sleep 1 || echo failed",
+            "sleep 1; echo ready",
+            "sleep 1\necho ready",
+            "sleep 1 | cat",
+            "sleep 1 &",
+            "! sleep 1",
+            "time sleep 1",
+            "(sleep 1)",
+            "echo \"$(sleep 1)\"",
+            "for i in 1 2; do sleep 1; done",
+            "sleep 1 >/dev/null",
+            "</dev/null sleep 1",
+            "MODE=test sleep 1",
+            "echo 'sleep 1'",
+            "rg 'sleep 1' src",
+            "echo ready # sleep 1",
+            "sleep",
+            "sleep --help",
+            "sleep 1 2",
+            "sleep 1ms",
+            "sleep +1",
+            "sleep 1e-1",
+            "sleep $'1'",
+            "sleep $\"1\"",
+            "sleep \"$duration\"",
+        ],
+    );
 }
 
 pub fn blocks_git_pull_without_rebase(agent: &str) {

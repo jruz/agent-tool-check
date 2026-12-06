@@ -72,6 +72,11 @@ fn ignores_non_bash_codex_tool() {
 }
 
 #[test]
+fn shell_rules_blocks_sleep() {
+    crate::utils::shell_rules::blocks_sleep("codex");
+}
+
+#[test]
 fn shell_rules_blocks_git_pull_without_rebase() {
     crate::utils::shell_rules::blocks_git_pull_without_rebase("codex");
 }

@@ -68,15 +68,14 @@ pub enum Error {
     WordParse(#[from] brush_parser::WordParseError),
 }
 
-pub fn run(command: &str, visitor: &Visitor) -> Result<(), Error> {
-    let program = parse_program(command)?;
+pub fn run(program: &ast::Program, visitor: &Visitor) -> Result<(), Error> {
     let context = Context {
         execution: Execution::Local,
         sandbox: Sandbox::Outside,
         visitor: *visitor,
         stdin: None,
     };
-    check_program(&context, &program)
+    check_program(&context, program)
 }
 
 fn policy_result(result: Result<(), String>) -> Result<(), Error> {

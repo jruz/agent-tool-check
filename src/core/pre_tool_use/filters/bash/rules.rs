@@ -6,6 +6,64 @@ use super::super::shell;
 pub enum Error {
     #[error("{0}")]
     Blocked(&'static str),
+    #[error(transparent)]
+    DurationPattern(#[from] regex::Error),
+    #[error(transparent)]
+    Shell(#[from] shell::Error),
+}
+
+pub fn check_standalone_sleep(program: &ast::Program) -> Result<(), Error> {
+    let words = standalone_words(program);
+    if let Some((executable, duration)) = words
+        && is_sleep(executable, duration)?
+    {
+        let error = Error::Blocked(
+            "`sleep <duration>` is blocked. Your background job will notify you when it\u{2019}s done.",
+        );
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn is_sleep(executable: &ast::Word, duration: &ast::Word) -> Result<bool, Error> {
+    let executable = shell::static_word(executable)?;
+    if executable.as_deref() == Some("sleep")
+        && let Some(duration) = shell::static_word(duration)?
+    {
+        let pattern = regex::Regex::new(r"\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)[smhd]?\z")?;
+        let matches = pattern.is_match(&duration);
+        return Ok(matches);
+    }
+    Ok(false)
+}
+
+fn standalone_words(program: &ast::Program) -> Option<(&ast::Word, &ast::Word)> {
+    let [commands] = program.complete_commands.as_slice() else {
+        return None;
+    };
+    let [item] = commands.0.as_slice() else {
+        return None;
+    };
+    let pipeline = &item.0.first;
+    if !item.0.additional.is_empty()
+        || pipeline.timed.is_some()
+        || pipeline.bang
+        || matches!(item.1, ast::SeparatorOperator::Async)
+    {
+        return None;
+    }
+    let [ast::Command::Simple(command)] = pipeline.seq.as_slice() else {
+        return None;
+    };
+    let (None, Some(executable), Some(suffix)) =
+        (&command.prefix, &command.word_or_name, &command.suffix)
+    else {
+        return None;
+    };
+    match suffix.0.as_slice() {
+        [ast::CommandPrefixOrSuffixItem::Word(argument)] => Some((executable, argument)),
+        _ => None,
+    }
 }
 
 pub fn run(

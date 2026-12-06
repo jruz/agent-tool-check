@@ -33,13 +33,15 @@ pub fn run(command: &str) -> Result<(), String> {
         output: check_output,
         path: check_redirect,
     };
-    match shell::run(command, &visitor) {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            let reason = error.to_string();
-            Err(reason)
-        }
-    }
+    let result = check_request(command, &visitor);
+    policy_reason(result)
+}
+
+fn check_request(command: &str, visitor: &shell::Visitor) -> Result<(), Error> {
+    let program = shell::parse_program(command)?;
+    rules::check_standalone_sleep(&program)?;
+    shell::run(&program, visitor)?;
+    Ok(())
 }
 
 fn policy_reason<Failure>(result: Result<(), Failure>) -> Result<(), String>

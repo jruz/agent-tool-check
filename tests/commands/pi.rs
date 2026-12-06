@@ -104,6 +104,11 @@ fn reports_malformed_pi_json() {
 }
 
 #[test]
+fn shell_rules_blocks_sleep() {
+    crate::utils::shell_rules::blocks_sleep("pi");
+}
+
+#[test]
 fn shell_rules_blocks_git_pull_without_rebase() {
     crate::utils::shell_rules::blocks_git_pull_without_rebase("pi");
 }

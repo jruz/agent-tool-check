@@ -1325,6 +1325,11 @@ fn output_json(output: &std::process::Output) -> Value {
 }
 
 #[test]
+fn shell_rules_blocks_sleep() {
+    crate::utils::shell_rules::blocks_sleep("claude");
+}
+
+#[test]
 fn shell_rules_blocks_git_pull_without_rebase() {
     crate::utils::shell_rules::blocks_git_pull_without_rebase("claude");
 }
