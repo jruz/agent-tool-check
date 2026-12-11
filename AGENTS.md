@@ -83,7 +83,10 @@ Run `just rust::architecture-check`.
 - Both logs use JSONL.
 - Denials include redacted commands and debugging context.
 - `XDG_STATE_HOME` controls the state directory.
-- `just logs::errors-read` reads the error log.
-- `just logs::denials-read` reads the denial log.
+- `just logs::errors-read [host]` reads the error log.
+- `just logs::denials-read [host]` reads the denial log.
+- Reads default to local.
+- Use `macbook` to read remotely via `,ssh-macbook`.
+- Other hosts require a `,ssh-<host>` wrapper supporting `--command`.
 - `just logs::errors-clear` clears the error log.
 - `just logs::denials-clear` clears the denial log.
