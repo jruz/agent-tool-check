@@ -46,7 +46,12 @@ pub fn blocks_plaintext(agent: &str) {
     if agent == "codex" {
         return;
     }
-    for tool in [Tool::Read, Tool::Grep] {
+    let file_tools: &[Tool] = if agent == "agy" {
+        &[Tool::Read]
+    } else {
+        &[Tool::Read, Tool::Grep]
+    };
+    for &tool in file_tools {
         for file in [
             "home/.config/nix/nix.conf",
             "./home/.config/nix/nix.conf",
@@ -77,7 +82,12 @@ pub fn allows_ciphertext_and_unlisted(agent: &str) {
     if agent == "codex" {
         return;
     }
-    for tool in [Tool::Read, Tool::Grep] {
+    let file_tools: &[Tool] = if agent == "agy" {
+        &[Tool::Read]
+    } else {
+        &[Tool::Read, Tool::Grep]
+    };
+    for &tool in file_tools {
         for file in [
             "home/.config/nix/nix.conf.age",
             "home/.ssh/config.age",
@@ -157,25 +167,33 @@ fn project_with_manifest(manifest: &str) -> tempfile::TempDir {
 }
 
 fn run(agent: &str, cwd: &path::Path, tool: Tool, value: &str) -> process::Output {
-    let input = match tool {
-        Tool::Bash => json!({"command": value}),
-        Tool::Read if agent == "claude" => json!({"file_path": value}),
-        Tool::Read | Tool::Grep => json!({"path": value}),
-    };
-    let payload = if agent == "pi" {
-        let name = match tool {
-            Tool::Bash => "bash",
-            Tool::Read => "read",
-            Tool::Grep => "grep",
+    let payload = if agent == "agy" {
+        let (name, args) = match tool {
+            Tool::Bash => ("run_command", json!({"CommandLine": value})),
+            Tool::Read | Tool::Grep => ("read_file", json!({"Path": value})),
         };
-        json!({"toolName": name, "input": input})
+        json!({"cwd": cwd, "toolCall": {"name": name, "args": args}})
     } else {
-        let name = match tool {
-            Tool::Bash => "Bash",
-            Tool::Read => "Read",
-            Tool::Grep => "Grep",
+        let input = match tool {
+            Tool::Bash => json!({"command": value}),
+            Tool::Read if agent == "claude" => json!({"file_path": value}),
+            Tool::Read | Tool::Grep => json!({"path": value}),
         };
-        json!({"cwd": cwd, "tool_name": name, "tool_input": input})
+        if agent == "pi" {
+            let name = match tool {
+                Tool::Bash => "bash",
+                Tool::Read => "read",
+                Tool::Grep => "grep",
+            };
+            json!({"toolName": name, "input": input})
+        } else {
+            let name = match tool {
+                Tool::Bash => "Bash",
+                Tool::Read => "Read",
+                Tool::Grep => "Grep",
+            };
+            json!({"cwd": cwd, "tool_name": name, "tool_input": input})
+        }
     };
     let payload = payload.to_string();
     hook_json::run_pre_tool_use_json_in(agent, &payload, cwd)

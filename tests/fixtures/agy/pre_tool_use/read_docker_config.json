@@ -1,0 +1,13 @@
+{
+  "conversationId": "conv-1",
+  "cwd": "/project",
+  "hookEventName": "PreToolUse",
+  "toolCall": {
+    "id": "toolu_04",
+    "name": "read_file",
+    "args": {
+      "Path": "/home/user/.docker/config.json"
+    }
+  },
+  "stepIdx": 4
+}

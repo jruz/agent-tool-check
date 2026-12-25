@@ -13,11 +13,11 @@ const Options = z
   .object({
     "since-days": z.coerce.number().int().positive(),
     limit: z.coerce.number().int().positive().default(100),
-    agent: z.enum(["all", "claude", "codex", "pi"]).default("all"),
+    agent: z.enum(["all", "agy", "claude", "codex", "pi"]).default("all"),
   })
   .readonly();
 const usage =
-  "just denials-list --since-days N [--limit N] [--agent all|claude|codex|pi] [--json] [--transcripts]";
+  "just denials-list --since-days N [--limit N] [--agent all|agy|claude|codex|pi] [--json] [--transcripts]";
 const { values } = parseArgs({
   args: Bun.argv.slice(2),
   options: {

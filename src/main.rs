@@ -20,6 +20,7 @@ struct Cli {
 
 #[derive(Clone, Copy, Debug, clap::Subcommand)]
 enum Command {
+    Agy,
     Claude,
     Codex,
     Pi,
@@ -29,6 +30,7 @@ enum Command {
 
 fn run(command: Command) -> Result<output::Output, failure::Error> {
     match command {
+        Command::Agy => commands::agy::run(),
         Command::Claude => commands::claude::run(),
         Command::Codex => commands::codex::run(),
         Command::Pi => commands::pi::run(),

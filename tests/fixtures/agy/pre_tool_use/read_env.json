@@ -1,0 +1,13 @@
+{
+  "conversationId": "conv-1",
+  "cwd": "/project",
+  "hookEventName": "PreToolUse",
+  "toolCall": {
+    "id": "toolu_03",
+    "name": "read_file",
+    "args": {
+      "Path": "/project/.env"
+    }
+  },
+  "stepIdx": 3
+}

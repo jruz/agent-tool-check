@@ -1,0 +1,13 @@
+{
+  "conversationId": "conv-1",
+  "cwd": "/project",
+  "hookEventName": "PreToolUse",
+  "toolCall": {
+    "id": "toolu_02",
+    "name": "run_command",
+    "args": {
+      "CommandLine": "git status"
+    }
+  },
+  "stepIdx": 2
+}

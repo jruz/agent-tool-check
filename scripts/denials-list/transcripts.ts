@@ -103,7 +103,7 @@ const Failure = z
   .readonly();
 export const Denial = z
   .object({
-    agent: z.enum(["claude", "codex", "pi"]),
+    agent: z.enum(["agy", "claude", "codex", "pi"]),
     timestamp: z.string(),
     project: z.string(),
     session: z.string().nullable(),

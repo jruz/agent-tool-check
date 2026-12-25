@@ -1,7 +1,12 @@
 use crate::utils::hook_json as helpers;
 
 fn assert_file_policy(agent: &str, paths: &[&str], expected: Option<&str>) {
-    for tool in ["Read", "Grep"] {
+    let tools: &[&str] = if agent == "agy" {
+        &["Read"]
+    } else {
+        &["Read", "Grep"]
+    };
+    for tool in tools {
         for path in paths {
             assert_file_call(agent, tool, path, expected);
         }
@@ -10,6 +15,9 @@ fn assert_file_policy(agent: &str, paths: &[&str], expected: Option<&str>) {
 
 fn file_input(agent: &str, tool: &str, path: &str) -> serde_json::Value {
     match (agent, tool) {
+        ("agy", _) => {
+            serde_json::json!({"toolCall": {"name": "read_file", "args": {"Path": path}}})
+        }
         ("pi", "Read") => serde_json::json!({"toolName": "read", "input": {"path": path}}),
         ("pi", _) => {
             serde_json::json!({"toolName": "grep", "input": {"path": path, "pattern": "auth"}})
@@ -43,6 +51,9 @@ fn assert_block_response(agent: &str, response: &serde_json::Value, label: &str)
     if agent == "pi" {
         let block = response.get("block").and_then(serde_json::Value::as_bool);
         assert_eq!(block, Some(true), "{label}");
+    } else if agent == "agy" {
+        let decision = response.get("decision").and_then(serde_json::Value::as_str);
+        assert_eq!(decision, Some("deny"), "{label}");
     } else {
         let decision = response.get("decision").and_then(serde_json::Value::as_str);
         assert_eq!(decision, Some("block"), "{label}");

@@ -38,6 +38,9 @@ fn run(agent: &str, input: &Value, state: &path::Path, cwd: &path::Path) -> proc
 }
 
 fn payload(agent: &str, command: &str) -> Value {
+    if agent == "agy" {
+        return json!({"conversationId": "session-1", "cwd": "/project", "toolCall": {"id": "call-1", "name": "run_command", "args": {"CommandLine": command}}});
+    }
     if agent == "pi" {
         return json!({"toolName": "bash", "toolCallId": "call-1", "input": {"command": command}});
     }
@@ -55,7 +58,7 @@ fn entries(state: &path::Path) -> Vec<Entry> {
 
 #[test]
 fn captures_self_contained_denials_for_every_agent() {
-    for agent in ["claude", "codex", "pi"] {
+    for agent in ["agy", "claude", "codex", "pi"] {
         let temp = tempfile::tempdir().expect("temp dir");
         let state = temp.path().join("state");
         let input = payload(agent, "cat .env");
@@ -97,7 +100,7 @@ fn captures_self_contained_denials_for_every_agent() {
 
 #[test]
 fn allows_do_not_create_denial_logs() {
-    for agent in ["claude", "codex", "pi"] {
+    for agent in ["agy", "claude", "codex", "pi"] {
         let temp = tempfile::tempdir().expect("temp dir");
         let state = temp.path().join("state");
         let input = payload(agent, "git status");
@@ -114,14 +117,14 @@ fn denials_append_and_redact_before_persistence() {
     let temp = tempfile::tempdir().expect("temp dir");
     let state = temp.path().join("state");
     let command = "TOKEN=first PASSWORD='second value' cat .env; curl --api-key third --header 'Authorization: fourth' --user fifth https://user:sixth@example.com";
-    for agent in ["claude", "codex", "pi"] {
+    for agent in ["agy", "claude", "codex", "pi"] {
         let input = payload(agent, command);
         let cwd = temp.path();
         let output = run(agent, &input, &state, cwd);
         assert_eq!(output.stderr, b"");
     }
     let records = entries(&state);
-    assert_eq!(records.len(), 3);
+    assert_eq!(records.len(), 4);
     for entry in records {
         let text = entry.command.expect("command");
         for secret in ["first", "second", "third", "fourth", "fifth", "sixth"] {
@@ -139,16 +142,26 @@ fn denials_append_and_redact_before_persistence() {
 fn captures_file_access_targets() {
     let temp = tempfile::tempdir().expect("temp dir");
     let state = temp.path().join("state");
-    for input in [
-        json!({"toolName": "read", "input": {"path": "/project/.env"}}),
-        json!({"toolName": "grep", "input": {"path": "/project/.env"}}),
+    for (agent, input) in [
+        (
+            "agy",
+            json!({"toolCall": {"name": "read_file", "args": {"Path": "/project/.env"}}}),
+        ),
+        (
+            "pi",
+            json!({"toolName": "read", "input": {"path": "/project/.env"}}),
+        ),
+        (
+            "pi",
+            json!({"toolName": "grep", "input": {"path": "/project/.env"}}),
+        ),
     ] {
         let cwd = temp.path();
-        let output = run("pi", &input, &state, cwd);
+        let output = run(agent, &input, &state, cwd);
         assert_eq!(output.stderr, b"");
     }
     let records = entries(&state);
-    assert_eq!(records.len(), 2);
+    assert_eq!(records.len(), 3);
     for entry in records {
         let invocation = entry.command.expect("invocation");
         assert!(invocation.contains("/project/.env"));
@@ -161,7 +174,7 @@ fn logging_failures_do_not_remove_denials() {
     let temp = tempfile::tempdir().expect("temp dir");
     let state = temp.path().join("not-a-directory");
     fs::write(&state, "occupied").expect("block state path");
-    for agent in ["claude", "codex", "pi"] {
+    for agent in ["agy", "claude", "codex", "pi"] {
         let input = payload(agent, "cat .env");
         let cwd = temp.path();
         let output = run(agent, &input, &state, cwd);
@@ -173,15 +186,15 @@ fn logging_failures_do_not_remove_denials() {
 
 #[test]
 fn invalid_audit_metadata_does_not_remove_denials() {
-    for agent in ["claude", "codex", "pi"] {
+    for agent in ["agy", "claude", "codex", "pi"] {
         let temp = tempfile::tempdir().expect("temp dir");
         let state = temp.path().join("state");
         let mut input = payload(agent, "cat .env");
         let metadata = input.as_object_mut().expect("payload object");
-        let key = if agent == "pi" {
-            "sessionId"
-        } else {
-            "session_id"
+        let key = match agent {
+            "agy" => "conversationId",
+            "pi" => "sessionId",
+            _ => "session_id",
         };
         let key = key.to_owned();
         let invalid_session = Value::Bool(false);
@@ -196,7 +209,7 @@ fn invalid_audit_metadata_does_not_remove_denials() {
 
 #[test]
 fn malformed_hooks_only_write_errors_log() {
-    for agent in ["claude", "codex", "pi"] {
+    for agent in ["agy", "claude", "codex", "pi"] {
         let temp = tempfile::tempdir().expect("temp dir");
         let state = temp.path().join("state");
         let input = json!({});

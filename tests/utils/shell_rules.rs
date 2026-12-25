@@ -2,7 +2,9 @@ use std::io::Write as _;
 use std::process::{Command, Stdio};
 
 fn run_hook(agent: &str, command: &str) -> std::process::Output {
-    let input = if agent == "pi" {
+    let input = if agent == "agy" {
+        serde_json::json!({"toolCall": {"name": "run_command", "args": {"CommandLine": command}}})
+    } else if agent == "pi" {
         serde_json::json!({"toolName": "bash", "input": {"command": command}})
     } else {
         serde_json::json!({"tool_name": "Bash", "tool_input": {"command": command}})
@@ -34,6 +36,11 @@ fn blocked_reason<'response>(
     command: &str,
 ) -> &'response str {
     let reason = match agent {
+        "agy" => {
+            let decision = response.get("decision").and_then(serde_json::Value::as_str);
+            assert_eq!(decision, Some("deny"), "{agent}: {command}");
+            response.get("reason").and_then(serde_json::Value::as_str)
+        }
         "codex" => {
             let hook = response.get("hookSpecificOutput");
             let decision = hook

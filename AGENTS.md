@@ -1,6 +1,6 @@
 # agent-tool-check
 
-Rust CLI that runs the PreToolUse hook for Claude Code, Codex, and Pi.
+Rust CLI that runs the PreToolUse hook for Antigravity, Claude Code, Codex, and Pi.
 
 ## Release
 
@@ -34,7 +34,7 @@ Use the `just` recipes instead so they execute through the repo's sandbox wrappe
 just denials-list --since-days 2
 ```
 
-- Filter with `--agent claude|codex|pi`.
+- Filter with `--agent agy|claude|codex|pi`.
 - Limit results with `--limit N`.
 - Use `--json` for metadata without commands.
 - Read `denial.log` without agent transcripts by default.

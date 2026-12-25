@@ -59,6 +59,7 @@ pub fn entry(pending: Pending) -> Result<Value, Error> {
     let executable = context
         .input
         .get("command")
+        .or_else(|| context.input.get("CommandLine"))
         .and_then(Value::as_str)
         .and_then(|text| {
             let first = text.split_whitespace().next()?;
@@ -91,7 +92,11 @@ pub fn entry(pending: Pending) -> Result<Value, Error> {
 }
 
 fn invocation(tool: &str, input: &Value) -> Result<Option<String>, Error> {
-    if let Some(command) = input.get("command").and_then(Value::as_str) {
+    let command = input
+        .get("command")
+        .or_else(|| input.get("CommandLine"))
+        .and_then(Value::as_str);
+    if let Some(command) = command {
         let command = redact::command(command)?;
         let command = Some(command);
         return Ok(command);
@@ -99,12 +104,13 @@ fn invocation(tool: &str, input: &Value) -> Result<Option<String>, Error> {
     let path = input
         .get("path")
         .or_else(|| input.get("file_path"))
+        .or_else(|| input.get("Path"))
         .and_then(Value::as_str);
     match path {
         Some(path) => {
             let path = serde_json::to_string(path)?;
-            let command = Some(format!("{tool} {path}"));
-            Ok(command)
+            let target = Some(format!("{tool} {path}"));
+            Ok(target)
         }
         None => Ok(None),
     }

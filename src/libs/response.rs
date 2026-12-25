@@ -28,6 +28,14 @@ struct PiBlockResponse {
     reason: String,
 }
 
+pub fn pre_tool_use_agy_block(reason: String) -> Result<String, serde_json::Error> {
+    let response = BlockResponse {
+        decision: "deny",
+        reason,
+    };
+    serde_json::to_string(&response)
+}
+
 pub fn pre_tool_use_claude_block(reason: String) -> Result<String, serde_json::Error> {
     let response = BlockResponse {
         decision: "block",

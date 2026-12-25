@@ -2,7 +2,7 @@
 
 Blocks risky agent tool calls before they run.
 
-Supports Claude Code, Codex, and Pi.
+Supports Antigravity, Claude Code, Codex, and Pi.
 
 - blocks reads of sensitive files such as `.env` and private keys
 - blocks plaintext paths listed in the current directory’s `ager.yaml` while allowing their encrypted `.age` files
@@ -53,6 +53,21 @@ nix profile add github:jruz/agent-tool-check#source
 Download the binary for your platform from [releases](https://github.com/jruz/agent-tool-check/releases) and put it on your `PATH`.
 
 ## Configure
+
+Antigravity, `~/.gemini/config/hooks.json`:
+
+```json
+{
+  "agent-tool-check": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file",
+        "hooks": [{ "type": "command", "command": "agent-tool-check agy" }]
+      }
+    ]
+  }
+}
+```
 
 Claude Code, `~/.claude/settings.json`:
 

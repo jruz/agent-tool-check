@@ -21,4 +21,4 @@ export type SourceFailure = Readonly<{
 export type SourceResult<T> =
   | Readonly<{ success: true; data: T }>
   | Readonly<{ success: false; error: SourceFailure }>;
-export type AgentSelection = "all" | "claude" | "codex" | "pi";
+export type AgentSelection = "all" | "agy" | "claude" | "codex" | "pi";

@@ -1,0 +1,13 @@
+{
+  "conversationId": "conv-1",
+  "cwd": "/project",
+  "hookEventName": "PreToolUse",
+  "toolCall": {
+    "id": "toolu_05",
+    "name": "search_web",
+    "args": {
+      "query": "rust"
+    }
+  },
+  "stepIdx": 5
+}

@@ -56,7 +56,9 @@ const DEPENDENCY_EXECUTABLES: &[&str] = &[
 ];
 
 fn assert_decision(agent: &str, command: &str, expected: Option<&str>) {
-    let input = if agent == "pi" {
+    let input = if agent == "agy" {
+        serde_json::json!({"toolCall": {"name": "run_command", "args": {"CommandLine": command}}})
+    } else if agent == "pi" {
         serde_json::json!({"toolName": "bash", "input": {"command": command}})
     } else {
         serde_json::json!({"tool_name": "Bash", "tool_input": {"command": command}})

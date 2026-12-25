@@ -1,3 +1,4 @@
+mod agy;
 mod claude;
 mod codex;
 mod context;
@@ -61,10 +62,16 @@ fn read_stdin() -> Result<String, io::Error> {
 
 fn run_agent(agent: Agent, stdin: &str) -> Result<Option<denial::Block>, String> {
     match agent {
+        Agent::Agy => map_agy_error(stdin),
         Agent::Claude => map_claude_error(stdin),
         Agent::Codex => map_codex_error(stdin),
         Agent::Pi => map_pi_error(stdin),
     }
+}
+
+fn map_agy_error(stdin: &str) -> Result<Option<denial::Block>, String> {
+    let output = agy::run(stdin).map_err(|err| err.to_string())?;
+    Ok(output)
 }
 
 fn map_claude_error(stdin: &str) -> Result<Option<denial::Block>, String> {
@@ -118,10 +125,12 @@ fn payload_log_attributes(agent: Agent, stdin: &str) -> HashMap<String, String> 
         Ok(value) => {
             insert_string(&mut attributes, "json_valid", "true");
             extend_string_field(&mut attributes, "hook_event_name", &value);
+            extend_string_field(&mut attributes, "hookEventName", &value);
             extend_string_field(&mut attributes, "tool_name", &value);
             let object = value.as_object();
             extend_keys_field(&mut attributes, "top_level_keys", object);
             extend_tool_input_attributes(&mut attributes, &value);
+            extend_tool_call_attributes(&mut attributes, &value);
         }
         Err(err) => {
             let error_text = err.to_string();
@@ -172,6 +181,22 @@ fn extend_tool_input_attributes(attributes: &mut HashMap<String, String>, value:
     insert_string(attributes, "tool_input_kind", tool_input_kind);
 
     let object = tool_input.as_object();
+    extend_keys_field(attributes, "tool_input_keys", object);
+}
+
+fn extend_tool_call_attributes(attributes: &mut HashMap<String, String>, value: &Value) {
+    let Some(tool_call) = value.get("toolCall") else {
+        return;
+    };
+    if let Some(name) = tool_call.get("name").and_then(Value::as_str) {
+        insert_string(attributes, "tool_name", name);
+    }
+    let Some(args) = tool_call.get("args") else {
+        return;
+    };
+    let args_kind = value_kind(args);
+    insert_string(attributes, "tool_input_kind", args_kind);
+    let object = args.as_object();
     extend_keys_field(attributes, "tool_input_keys", object);
 }
 
