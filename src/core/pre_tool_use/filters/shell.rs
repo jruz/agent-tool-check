@@ -1,3 +1,5 @@
+mod nushell;
+
 use std::io;
 
 use brush_parser::{self, ast, word};
@@ -49,6 +51,7 @@ enum Wrapper {
     Exec,
     Find,
     NixShell,
+    Nushell,
     Sandbox,
     Shell,
     Ssh,
@@ -300,6 +303,7 @@ fn wrapper(name: &str) -> Option<Wrapper> {
         "exec" => Some(Wrapper::Exec),
         "find" => Some(Wrapper::Find),
         "nix-shell" => Some(Wrapper::NixShell),
+        "nu" => Some(Wrapper::Nushell),
         "bash" | "dash" | "ksh" | "sh" | "zsh" => Some(Wrapper::Shell),
         "ssh" => Some(Wrapper::Ssh),
         _ => None,
@@ -319,6 +323,7 @@ fn check_wrapper(
         Wrapper::Exec => check_exec(context, arguments),
         Wrapper::Find => check_find(context, arguments),
         Wrapper::NixShell => check_nix_shell(context, arguments),
+        Wrapper::Nushell => nushell::check(context, arguments),
         Wrapper::Sandbox => {
             let nested = Context {
                 sandbox: Sandbox::Inside,

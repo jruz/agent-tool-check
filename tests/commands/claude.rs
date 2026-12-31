@@ -555,6 +555,19 @@ fn bash_rules_allows_sandbox_zsh() {
 }
 
 #[test]
+fn bash_rules_check_nushell_commands_with_shared_policy() {
+    for command in [
+        "nu -c '^node script.js'",
+        "nu --commands 'open .env'",
+        "nu -c 'do { ^git commit -m invalid }'",
+        "nu -c 'with-env {PATH: $env.PATH} { ^git status'",
+    ] {
+        let output = run_bash(command);
+        assert!(blocked_reason(&output).is_some(), "{command}");
+    }
+}
+
+#[test]
 fn bash_rules_allows_bare_nu() {
     let output = run_bash("nu -c '^git status'");
     assert!(blocked_reason(&output).is_none());

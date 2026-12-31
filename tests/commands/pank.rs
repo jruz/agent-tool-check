@@ -59,3 +59,35 @@ fn explicitly_blocks_malformed_requests_and_missing_arguments() {
         assert!(reason.contains(detail), "{reason}");
     }
 }
+
+#[test]
+fn validates_nushell_commits_inside_closures_and_pipelines() {
+    for command in [
+        r#"nu -c 'git commit -m "[fix] Example: Invalid"'"#,
+        r#"nu --commands 'with-env {PATH: $env.PATH} { ^git commit -m "[style] Example: Invalid" }'"#,
+        r#"nu -c 'print ok; ^git commit -m "bad" | complete'"#,
+        r#"nu -c 'let output = (^git commit -m "bad")'"#,
+    ] {
+        let request =
+            serde_json::json!({"toolName":"bash","input":{"command":command}}).to_string();
+        let reason = block_reason(&request);
+        assert!(
+            reason.contains("Invalid commit title"),
+            "{command}: {reason}"
+        );
+    }
+}
+
+#[test]
+fn allows_valid_nushell_commits_and_literal_text() {
+    for command in [
+        r#"nu -c 'with-env {PATH: $env.PATH} { ^git commit -m "[bugs] Example: Valid" }'"#,
+        r#"nu -c 'print "git commit -m invalid"'"#,
+    ] {
+        let request =
+            serde_json::json!({"toolName":"bash","input":{"command":command}}).to_string();
+        let output = run_pre_tool_use_json("pank", &request);
+        assert!(output.status.success());
+        assert!(output.stdout.is_empty(), "{command}");
+    }
+}
