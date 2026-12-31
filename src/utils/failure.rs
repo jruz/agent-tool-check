@@ -5,4 +5,5 @@ use std::collections::HashMap;
 pub struct Error {
     pub attributes: HashMap<String, String>,
     pub reason: String,
+    pub response: Option<Result<String, serde_json::Error>>,
 }

@@ -12,6 +12,7 @@ use std::io::{self, Read as _};
 use serde_json::Value;
 
 use crate::core::agent::{self, Agent};
+use crate::libs::response;
 use crate::utils::{failure, output};
 
 pub fn run(agent: Agent) -> Result<output::Output, failure::Error> {
@@ -48,7 +49,7 @@ pub fn run(agent: Agent) -> Result<output::Output, failure::Error> {
             })
         }
         Err(reason) => {
-            let error = pre_tool_use_error(log_attributes, reason);
+            let error = pre_tool_use_error(agent, log_attributes, reason);
             Err(error)
         }
     }
@@ -65,7 +66,7 @@ fn run_agent(agent: Agent, stdin: &str) -> Result<Option<denial::Block>, String>
         Agent::Agy => map_agy_error(stdin),
         Agent::Claude => map_claude_error(stdin),
         Agent::Codex => map_codex_error(stdin),
-        Agent::Pi => map_pi_error(stdin),
+        Agent::Pank | Agent::Pi => pi::run(agent, stdin).map_err(|err| err.to_string()),
     }
 }
 
@@ -84,28 +85,30 @@ fn map_codex_error(stdin: &str) -> Result<Option<denial::Block>, String> {
     Ok(output)
 }
 
-fn map_pi_error(stdin: &str) -> Result<Option<denial::Block>, String> {
-    match pi::run(stdin) {
-        Ok(output) => Ok(output),
-        Err(err) => {
-            let reason = err.to_string();
-            Err(reason)
-        }
-    }
-}
-
 fn io_error(agent: Agent, err: &io::Error) -> failure::Error {
     let attributes = base_log_attributes(agent);
     let reason = io_reason(err);
-    pre_tool_use_error(attributes, reason)
+    pre_tool_use_error(agent, attributes, reason)
 }
 
 fn io_reason(err: &io::Error) -> String {
     format!("failed to read PreToolUse stdin: {err}")
 }
 
-fn pre_tool_use_error(attributes: HashMap<String, String>, reason: String) -> failure::Error {
-    failure::Error { attributes, reason }
+fn pre_tool_use_error(
+    agent: Agent,
+    attributes: HashMap<String, String>,
+    reason: String,
+) -> failure::Error {
+    let response = (agent == Agent::Pank).then(|| {
+        let response_reason = reason.clone();
+        response::pre_tool_use_pi_block(response_reason)
+    });
+    failure::Error {
+        attributes,
+        reason,
+        response,
+    }
 }
 
 fn base_log_attributes(agent: Agent) -> HashMap<String, String> {

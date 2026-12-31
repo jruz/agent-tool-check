@@ -5,6 +5,7 @@ pub enum Agent {
     Agy,
     Claude,
     Codex,
+    Pank,
     Pi,
 }
 
@@ -13,6 +14,7 @@ pub fn as_str(agent: Agent) -> &'static str {
         Agent::Agy => "agy",
         Agent::Claude => "claude",
         Agent::Codex => "codex",
+        Agent::Pank => "pank",
         Agent::Pi => "pi",
     }
 }

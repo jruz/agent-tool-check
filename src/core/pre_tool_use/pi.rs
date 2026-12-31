@@ -3,30 +3,43 @@ use serde_json::Value;
 use thiserror::Error;
 
 use super::{denial, filters};
+use crate::core::agent::Agent;
 use crate::libs::response;
 
 #[derive(Error, Debug)]
 pub enum Error {
-    #[error("failed to parse Pi PreToolUse JSON: {0}")]
-    Json(serde_json::Error),
-    #[error("failed to serialize Pi PreToolUse response: {0}")]
-    Serialize(serde_json::Error),
+    #[error("invalid Pank PreToolUse request: {0}")]
+    Invalid(&'static str),
+    #[error("failed to parse {0} PreToolUse JSON: {1}")]
+    Json(&'static str, serde_json::Error),
+    #[error("failed to serialize {0} PreToolUse response: {1}")]
+    Serialize(&'static str, serde_json::Error),
 }
 
 #[derive(Deserialize)]
-struct ToolCall {
-    input: Value,
-    #[serde(rename = "toolName")]
-    tool_name: String,
+#[serde(tag = "toolName", rename_all = "lowercase")]
+enum HookInput {
+    Bash {
+        input: BashInput,
+    },
+    Grep {
+        input: GrepInput,
+    },
+    Read {
+        input: ReadInput,
+    },
+    #[serde(other)]
+    Unsupported,
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Metadata {
-    #[serde(rename = "toolCallId")]
-    call_id: Option<String>,
     cwd: Option<String>,
-    #[serde(rename = "sessionId")]
+    input: Value,
     session_id: Option<String>,
+    tool_call_id: Option<String>,
+    tool_name: String,
 }
 
 #[derive(Deserialize)]
@@ -44,64 +57,69 @@ struct GrepInput {
     path: Option<String>,
 }
 
-pub fn run(stdin: &str) -> Result<Option<denial::Block>, Error> {
-    let tool_call = parse_input(stdin)?;
-    let result = match tool_call.tool_name.as_str() {
-        "bash" => run_bash(&tool_call.input),
-        "read" => run_read(&tool_call.input),
-        "grep" => run_grep(&tool_call.input),
-        _ => Ok(None),
-    }?;
-    let block = result.map(|(text, reason)| {
-        let context = serde_json::from_str::<Metadata>(stdin)
-            .map(|metadata| denial::Context {
-                project: metadata.cwd,
-                session: metadata.session_id,
-                call_id: metadata.call_id,
-                tool: tool_call.tool_name,
-                input: tool_call.input,
-            })
-            .map_err(|err| err.to_string());
-        denial::Block {
-            context,
-            reason,
-            text,
-        }
-    });
+pub fn run(agent: Agent, stdin: &str) -> Result<Option<denial::Block>, Error> {
+    let name = if agent == Agent::Pank { "Pank" } else { "Pi" };
+    let hook: HookInput = serde_json::from_str(stdin).map_err(|err| Error::Json(name, err))?;
+    if agent == Agent::Pank {
+        validate_pank(stdin, &hook)?;
+    }
+    let result = match hook {
+        HookInput::Bash { input } => filters::bash::run(&input.command),
+        HookInput::Read { input } => filters::secrets::run(&input.path),
+        HookInput::Grep { input } => match input.path {
+            Some(path) => filters::secrets::run(&path),
+            None => Ok(()),
+        },
+        HookInput::Unsupported => Ok(()),
+    };
+    let Err(reason) = result else { return Ok(None) };
+    let response_reason = reason.clone();
+    let text = response::pre_tool_use_pi_block(response_reason)
+        .map_err(|err| Error::Serialize(name, err))?;
+    let context = serde_json::from_str::<Metadata>(stdin)
+        .map(denial_context)
+        .map_err(|err| err.to_string());
+    let block = denial::Block {
+        context,
+        reason,
+        text,
+    };
+    let block = Some(block);
     Ok(block)
 }
 
-fn parse_input(stdin: &str) -> Result<ToolCall, Error> {
-    serde_json::from_str(stdin).map_err(Error::Json)
-}
-
-fn run_bash(input: &Value) -> Result<Option<(String, String)>, Error> {
-    let bash = BashInput::deserialize(input).map_err(Error::Json)?;
-    let result = filters::bash::run(&bash.command);
-    build_response(result)
-}
-
-fn run_read(input: &Value) -> Result<Option<(String, String)>, Error> {
-    let read = ReadInput::deserialize(input).map_err(Error::Json)?;
-    let result = filters::secrets::run(&read.path);
-    build_response(result)
-}
-
-fn run_grep(input: &Value) -> Result<Option<(String, String)>, Error> {
-    let grep = GrepInput::deserialize(input).map_err(Error::Json)?;
-    match grep.path {
-        Some(path) => {
-            let result = filters::secrets::run(&path);
-            build_response(result)
-        }
-        None => Ok(None),
+fn validate_pank(stdin: &str, hook: &HookInput) -> Result<(), Error> {
+    let value: Value = serde_json::from_str(stdin).map_err(|err| Error::Json("Pank", err))?;
+    let name = value.get("toolName").and_then(Value::as_str);
+    if name.is_none_or(|name| name.trim().is_empty()) {
+        let error = Error::Invalid("expected a non-empty toolName");
+        return Err(error);
+    }
+    if !value.get("input").is_some_and(Value::is_object) {
+        let error = Error::Invalid("expected an input object");
+        return Err(error);
+    }
+    match hook {
+        HookInput::Bash { input } => required(&input.command, "expected a non-empty command"),
+        HookInput::Read { input } => required(&input.path, "expected a non-empty path"),
+        HookInput::Grep { .. } | HookInput::Unsupported => Ok(()),
     }
 }
 
-fn build_response(result: Result<(), String>) -> Result<Option<(String, String)>, Error> {
-    let Err(reason) = result else { return Ok(None) };
-    let response_reason = reason.clone();
-    let text = response::pre_tool_use_pi_block(response_reason).map_err(Error::Serialize)?;
-    let block = Some((text, reason));
-    Ok(block)
+fn required(value: &str, reason: &'static str) -> Result<(), Error> {
+    if value.trim().is_empty() {
+        let error = Error::Invalid(reason);
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn denial_context(metadata: Metadata) -> denial::Context {
+    denial::Context {
+        project: metadata.cwd,
+        session: metadata.session_id,
+        call_id: metadata.tool_call_id,
+        tool: metadata.tool_name,
+        input: metadata.input,
+    }
 }

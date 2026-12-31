@@ -23,6 +23,7 @@ enum Command {
     Agy,
     Claude,
     Codex,
+    Pank,
     Pi,
     #[command(about = "Show version and build metadata")]
     Version,
@@ -33,6 +34,7 @@ fn run(command: Command) -> Result<output::Output, failure::Error> {
         Command::Agy => commands::agy::run(),
         Command::Claude => commands::claude::run(),
         Command::Codex => commands::codex::run(),
+        Command::Pank => commands::pank::run(),
         Command::Pi => commands::pi::run(),
         Command::Version => {
             let output = version::run();
@@ -52,6 +54,14 @@ fn main() -> ExitCode {
                 eprintln!("logging failed: {log_err}");
             }
             eprintln!("{reason}");
+            match err.response {
+                Some(Ok(text)) => println!("{text}"),
+                Some(Err(err)) => {
+                    eprintln!("failed to serialize block: {err}");
+                    return ExitCode::FAILURE;
+                }
+                None => {}
+            }
             return ExitCode::SUCCESS;
         }
     };
